@@ -9,17 +9,17 @@ Create and manage disposable email addresses via GuerrillaMail API. Emails expir
 
 ## Installation
 
-Copy the script to anywhere on your PATH:
+Create a symlink to `dropmail.py` on your PATH:
 
 ```bash
 # System-wide
-cp <skill-dir>/scripts/dropmail.py /usr/local/bin/dropmail && chmod +x /usr/local/bin/dropmail
+ln -s <skill-dir>/scripts/dropmail.py /usr/local/bin/dropmail
 
 # User-local
-cp <skill-dir>/scripts/dropmail.py ~/.local/bin/dropmail && chmod +x ~/.local/bin/dropmail
+ln -s <skill-dir>/scripts/dropmail.py ~/.local/bin/dropmail
 ```
 
-Data is stored at `~/.dropmail/` (auto-created on first run). Requires Python 3.7+ and no extra dependencies.
+Data is stored at `~/.dropmail/` (auto-created on first run). Requires Python 3.7+, no extra dependencies.
 
 ## Commands
 

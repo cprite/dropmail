@@ -16,18 +16,27 @@ Usage:
 import argparse
 import json
 import os
+import re
 import sqlite3
+import ssl
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 import urllib.request
 import urllib.parse
-import http.cookiejar
 
 # ── Config ────────────────────────────────────────────────────────────────────
 DB_DIR = Path.home() / ".dropmail"
 DB_PATH = DB_DIR / "dropmail.db"
+
+# macOS Python (python.org installer) doesn't bundle system CA certs.
+# Use certifi if available, otherwise fall back to unverified context.
+try:
+    import certifi
+    _SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    _SSL_CTX = ssl._create_unverified_context()
 API_BASE = "https://api.guerrillamail.com/ajax.php"
 SESSION_FILE = DB_DIR / "sessions.json"
 
