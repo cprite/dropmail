@@ -51,6 +51,13 @@ dropmail <email> expire                 # Show time remaining before expiry
 - **403 errors:** GuerrillaMail blocks non-browser User-Agents. The script uses `Mozilla/5.0` by default. If blocked, check `references/api.md`.
 - **Expiry:** Emails last 60 minutes. After expiry, old messages are still accessible by calling `set_email_user` via `refresh`.
 
+## Security
+
+- **TLS is always verified.** API traffic uses the system CA store (falling back to `certifi` only if no system CAs exist). Verification is never disabled.
+- **Local data is private.** `~/.dropmail/` is created `0700`; the SQLite DB and `sessions.json` (which holds `PHPSESSID` cookies) are `0600`, so other users on the machine can't read your sessions or cached mail.
+- **Untrusted mail is sanitized.** Inbox content is attacker-controlled; terminal control/escape characters are stripped before anything is printed, preventing ANSI-escape injection into your terminal.
+- **CLI input is validated** (email shape, numeric message IDs) before it reaches the DB or API.
+
 ## API Reference
 
 For full GuerrillaMail API details, see `references/api.md`. Load it when:
