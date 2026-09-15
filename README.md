@@ -9,13 +9,16 @@ Create and manage disposable email addresses via GuerrillaMail API. Emails expir
 
 ## Installation
 
-Create a symlink to `dropmail.py` on your PATH:
+Put `dropmail.py` on your PATH:
 
 ```bash
-# System-wide
-ln -s <skill-dir>/scripts/dropmail.py /usr/local/bin/dropmail
+# System-wide: install a root-owned COPY (not a symlink). A symlink from a
+# root PATH into the skill directory would run whatever later lands there;
+# a copy owned by root:root can only be changed by root.
+sudo install -o root -g root -m 0755 <skill-dir>/scripts/dropmail.py /usr/local/bin/dropmail
 
-# User-local
+# User-local: a symlink is fine here — ~/.local/bin and the skill directory
+# are both controlled by the same (non-root) user.
 ln -s <skill-dir>/scripts/dropmail.py ~/.local/bin/dropmail
 ```
 
@@ -33,6 +36,9 @@ dropmail <email> read <id>              # Read full body of a message
 dropmail <email> remove                 # Remove email + all messages from local DB
 dropmail <email> expire                 # Show time remaining before expiry
 ```
+
+The API request language defaults to English. Override it with `--lang <code>`
+(e.g. `dropmail --lang de new`) or the `DROPMAIL_LANG` environment variable.
 
 ## Typical Workflow
 

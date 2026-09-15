@@ -21,6 +21,7 @@ import sqlite3
 import ssl
 import sys
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 import urllib.request
@@ -58,11 +59,26 @@ _SSL_CTX = _make_ssl_context()
 API_BASE = "https://api.guerrillamail.com/ajax.php"
 SESSION_FILE = DB_DIR / "sessions.json"
 
+# Language sent to the GuerrillaMail API (affects returned welcome/excerpt text).
+# Configurable so non-English users aren't forced to "en"; overridable per run
+# with the --lang flag. Defaults to English.
+LANG = os.environ.get("DROPMAIL_LANG", "en")
+
 # Basic email shape check for CLI args (defense-in-depth, better errors).
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-# Terminal control characters (excludes tab \x09 and newline \x0a).
-_CTRL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# Codepoints we keep even though they are technically control characters.
+_KEEP = {"\t", "\n"}
+
+# Dangerous format (Cf) characters that are not caught by a "strip all Cc"
+# rule because Unicode classes them as Cf, not Cc. Left-to-right / right-to-left
+# overrides, embeddings, and isolates let a crafted message reorder how the
+# terminal renders text (bidi spoofing, e.g. hiding a trailing command).
+_BIDI = {
+    "‎", "‏",                          # LRM / RLM
+    "‪", "‫", "‬", "‭", "‮",  # LRE RLE PDF LRO RLO
+    "⁦", "⁧", "⁨", "⁩",       # LRI RLI FSI PDI
+}
 
 
 def _valid_email(email: str) -> bool:
@@ -74,13 +90,31 @@ def _clean(text) -> str:
 
     Inbox contents come from anyone who emails a disposable address, i.e. they
     are fully attacker-controlled. Printing them raw would let a crafted message
-    inject ANSI escape sequences into the user's terminal (screen spoofing,
-    clipboard/title manipulation on some emulators). We drop control chars,
-    keeping only tab and newline.
+    inject escape sequences into the user's terminal (ANSI/OSC screen spoofing,
+    clipboard/title manipulation) or reorder text with Unicode bidi overrides.
+
+    We drop, unicode-aware:
+      - all C0 controls (\\x00-\\x1f) and DEL (\\x7f) except tab and newline;
+      - all C1 controls (\\x80-\\x9f), including CSI \\x9b and OSC \\x9d;
+      - every character in Unicode category Cc (control) not already covered;
+      - dangerous Cf (format) characters: bidi overrides/embeddings/isolates.
+    Everything else — normal printable text — is preserved.
     """
     if text is None:
         return ""
-    return _CTRL_RE.sub("", str(text))
+    out = []
+    for ch in str(text):
+        if ch in _KEEP:
+            out.append(ch)
+            continue
+        if ch in _BIDI:
+            continue
+        cat = unicodedata.category(ch)
+        # Cc = C0/C1 controls (incl. \x7f, \x80-\x9f). Drop them.
+        if cat == "Cc":
+            continue
+        out.append(ch)
+    return "".join(out)
 
 # ── Filesystem helpers ────────────────────────────────────────────────────────
 def _ensure_private_dir():
@@ -194,7 +228,7 @@ def api_call(params: dict, email: str = None) -> dict:
 # ── Commands ──────────────────────────────────────────────────────────────────
 def cmd_new(args, con):
     """Fetch a new disposable email address."""
-    data = api_call({"f": "get_email_address", "lang": "en"})
+    data = api_call({"f": "get_email_address", "lang": LANG})
     email = data.get("email_addr", "")
     ts = int(data.get("email_timestamp", time.time()))
     expires_at = ts + 3600  # 1 hour TTL
@@ -281,7 +315,7 @@ def cmd_refresh(args, con, email):
 
     # Set the email user in the API session
     username = email.split("@")[0]
-    api_call({"f": "set_email_user", "email_user": username, "lang": "en"}, email=email)
+    api_call({"f": "set_email_user", "email_user": username, "lang": LANG}, email=email)
 
     # Fetch messages
     data = api_call({"f": "check_email", "seq": "0"}, email=email)
@@ -386,6 +420,11 @@ def build_parser():
         prog="dropmail",
         description="Disposable email manager powered by GuerrillaMail"
     )
+    parser.add_argument(
+        "--lang", default=None,
+        help="Language code sent to the GuerrillaMail API "
+             "(default: $DROPMAIL_LANG or 'en')",
+    )
     sub = parser.add_subparsers(dest="command")
 
     # dropmail new
@@ -436,6 +475,11 @@ def main():
 
     parser = build_parser()
     args = parser.parse_args()
+
+    # --lang overrides the env-var/default language for this run.
+    if getattr(args, "lang", None):
+        global LANG
+        LANG = args.lang
 
     # Validate untrusted CLI input before it reaches the DB/API layer.
     if getattr(args, "email", None) is not None and not _valid_email(args.email):
